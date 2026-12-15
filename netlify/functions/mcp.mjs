@@ -2,10 +2,11 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { fetchEvents } from "./event-service.mjs";
+import { eventIds, fetchEventDetails } from "./event-details.mjs";
 
 function createServer() {
   const server = new McpServer(
-    { name: "eskilstuna-evenemang", version: "1.0.0" },
+    { name: "eskilstuna-evenemang", version: "1.1.0" },
     {
       instructions:
         "Hämta ett komplett och aktuellt evenemangsunderlag med hamta_evenemang. Använd aldrig ett resultat där complete är false som redaktionellt underlag.",
@@ -48,6 +49,33 @@ function createServer() {
           type: "text",
           text: result.complete
             ? `Hämtningen är komplett. ${result.meta.returned} evenemang returnerades för perioden ${input.start} till ${input.end}.`
+            : result.error,
+        }],
+      };
+    },
+  );
+  server.registerTool(
+    "hamta_evenemangsdetaljer",
+    {
+      title: "Hämta detaljer för valda evenemang",
+      description: "Hämtar utförliga beskrivningar, plats, arrangör, bildlänk och biljettinformation från Evenemangsguiden. Använd id från hamta_evenemang. Endast complete=true får användas. Biljettillgång och bildrättigheter verifieras inte.",
+      inputSchema: { ids: eventIds },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async (input) => {
+      const result = await fetchEventDetails(input);
+      return {
+        isError: !result.complete,
+        structuredContent: result,
+        content: [{
+          type: "text",
+          text: result.complete
+            ? `Hämtade detaljer för ${result.events.length} evenemang.`
             : result.error,
         }],
       };
